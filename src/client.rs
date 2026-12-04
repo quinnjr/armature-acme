@@ -678,7 +678,7 @@ impl AcmeClient {
         let not_after = cert.validity().not_after.timestamp();
 
         let renew_secs = i64::from(self.config.renew_before_days) * 86_400;
-        let threshold = chrono::Utc::now().timestamp() + renew_secs;
+        let threshold = time::OffsetDateTime::now_utc().unix_timestamp() + renew_secs;
         Ok(threshold >= not_after)
     }
 

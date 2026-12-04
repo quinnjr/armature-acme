@@ -1,6 +1,6 @@
 /// ACME order management
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 /// ACME order
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -8,9 +8,13 @@ pub struct Order {
     /// Order status
     pub status: OrderStatus,
 
-    /// Expiration timestamp
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires: Option<DateTime<Utc>>,
+    /// Expiration timestamp (UTC; RFC 3339 on the wire)
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::rfc3339::option"
+    )]
+    pub expires: Option<OffsetDateTime>,
 
     /// List of identifier objects
     pub identifiers: Vec<Identifier>,
@@ -69,13 +73,21 @@ pub struct OrderCreate {
     /// List of identifiers to order
     pub identifiers: Vec<Identifier>,
 
-    /// Optional: Not before timestamp
-    #[serde(rename = "notBefore", skip_serializing_if = "Option::is_none")]
-    pub not_before: Option<DateTime<Utc>>,
+    /// Optional: Not before timestamp (sent in UTC as RFC 3339)
+    #[serde(
+        rename = "notBefore",
+        skip_serializing_if = "Option::is_none",
+        with = "crate::rfc3339::option"
+    )]
+    pub not_before: Option<OffsetDateTime>,
 
-    /// Optional: Not after timestamp
-    #[serde(rename = "notAfter", skip_serializing_if = "Option::is_none")]
-    pub not_after: Option<DateTime<Utc>>,
+    /// Optional: Not after timestamp (sent in UTC as RFC 3339)
+    #[serde(
+        rename = "notAfter",
+        skip_serializing_if = "Option::is_none",
+        with = "crate::rfc3339::option"
+    )]
+    pub not_after: Option<OffsetDateTime>,
 }
 
 impl OrderCreate {
@@ -89,13 +101,13 @@ impl OrderCreate {
     }
 
     /// Set not before timestamp
-    pub fn with_not_before(mut self, timestamp: DateTime<Utc>) -> Self {
+    pub fn with_not_before(mut self, timestamp: OffsetDateTime) -> Self {
         self.not_before = Some(timestamp);
         self
     }
 
     /// Set not after timestamp
-    pub fn with_not_after(mut self, timestamp: DateTime<Utc>) -> Self {
+    pub fn with_not_after(mut self, timestamp: OffsetDateTime) -> Self {
         self.not_after = Some(timestamp);
         self
     }
@@ -122,6 +134,43 @@ mod tests {
         assert_eq!(order.identifiers.len(), 2);
         assert_eq!(order.identifiers[0].value, "example.com");
         assert_eq!(order.identifiers[1].value, "www.example.com");
+    }
+
+    /// `notBefore`/`notAfter` are sent byte-for-byte as the chrono-based
+    /// release sent them (UTC, `Z`, 0/3/6/9 fraction digits).
+    #[test]
+    fn order_create_wire_format_is_pinned() {
+        let order = OrderCreate::new(vec!["example.com".to_string()])
+            .with_not_before(time::macros::datetime!(2026-01-02 03:04:05 UTC))
+            .with_not_after(time::macros::datetime!(2026-04-02 05:04:05.12 +02:00));
+        assert_eq!(
+            serde_json::to_string(&order).unwrap(),
+            r#"{"identifiers":[{"type":"dns","value":"example.com"}],"notBefore":"2026-01-02T03:04:05Z","notAfter":"2026-04-02T03:04:05.120Z"}"#
+        );
+
+        let bare = OrderCreate::new(vec!["example.com".to_string()]);
+        assert_eq!(
+            serde_json::to_string(&bare).unwrap(),
+            r#"{"identifiers":[{"type":"dns","value":"example.com"}]}"#
+        );
+    }
+
+    #[test]
+    fn order_expires_round_trips_and_accepts_server_offsets() {
+        let json = r#"{"status":"pending","expires":"2026-01-09T05:04:05.5+02:00","identifiers":[{"type":"dns","value":"example.com"}],"authorizations":["https://ca/authz/1"],"finalize":"https://ca/finalize/1"}"#;
+        let order: Order = serde_json::from_str(json).unwrap();
+        let expires = order.expires.unwrap();
+        assert_eq!(expires, time::macros::datetime!(2026-01-09 03:04:05.5 UTC));
+        assert!(expires.offset().is_utc());
+        assert_eq!(
+            serde_json::to_string(&order).unwrap(),
+            r#"{"status":"pending","expires":"2026-01-09T03:04:05.500Z","identifiers":[{"type":"dns","value":"example.com"}],"authorizations":["https://ca/authz/1"],"finalize":"https://ca/finalize/1"}"#
+        );
+
+        // `expires` is optional in RFC 8555 responses.
+        let json = r#"{"status":"valid","identifiers":[],"authorizations":[],"finalize":"f","certificate":"c"}"#;
+        let order: Order = serde_json::from_str(json).unwrap();
+        assert!(order.expires.is_none());
     }
 
     #[test]
