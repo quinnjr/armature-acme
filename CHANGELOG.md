@@ -12,6 +12,7 @@ Earlier changes are recorded in the workspace [`CHANGELOG.md`](../CHANGELOG.md).
 ### Changed
 
 - Raised the MSRV to Rust 1.100 (`rust-version = "1.100"`); the CI MSRV job now checks on 1.100.0.
+- **Breaking:** replaced `chrono` with `time` 0.3 (`chrono` is unmaintained, RUSTSEC-2026-0543). Changed public API (old → new): `Order::expires`, `OrderCreate::not_before`, `OrderCreate::not_after`: `Option<chrono::DateTime<Utc>>` → `Option<time::OffsetDateTime>`; `OrderCreate::with_not_before(chrono::DateTime<Utc>)` / `with_not_after(chrono::DateTime<Utc>)` → take `time::OffsetDateTime`. The wire format is unchanged: `expires`/`notBefore`/`notAfter` are sent byte-for-byte as before (RFC 3339, UTC, `Z` suffix, 0/3/6/9 fraction digits; a non-UTC `OffsetDateTime` is converted to UTC) and any RFC 3339 offset from the CA is accepted and normalised to UTC. Renewal timing (`should_renew`, `renew_before_days`) is unchanged. Users passing timestamps to `OrderCreate` or reading `Order::expires` must switch to `time` types.
 
 ### Removed
 
