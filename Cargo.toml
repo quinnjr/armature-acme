@@ -2,7 +2,7 @@
 name = "armature-acme"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.94.1"
+rust-version = "1.100"
 authors = ["Joseph Quinn <quinn.josephr@proton.me>"]
 license = "Apache-2.0"
 repository = "https://github.com/quinnjr/armature-acme"
@@ -12,7 +12,6 @@ keywords = ["acme", "tls", "certificates", "letsencrypt"]
 categories = ["web-programming", "cryptography"]
 
 [dependencies]
-armature-core = { version = "0.12" }
 
 # Async runtime
 tokio = { version = "1.53", features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
